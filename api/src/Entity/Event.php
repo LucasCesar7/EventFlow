@@ -58,6 +58,11 @@ class Event
     #[Assert\Positive]
     private int $capacity = 50;
 
+    /** Prix de l'événement en centimes (0 = gratuit). */
+    #[ORM\Column(options: ['default' => 0])]
+    #[Assert\PositiveOrZero]
+    private int $prixCentimes = 0;
+
     /** Nombre de place restantes pour un évènement */
     #[ApiProperty(writable: false)]
     private ?int $placesRestantes = null;
@@ -125,6 +130,23 @@ class Event
         $this->capacity = $capacity;
 
         return $this;
+    }
+
+    public function getPrixCentimes(): int
+    {
+        return $this->prixCentimes;
+    }
+
+    public function setPrixCentimes(int $prixCentimes): static
+    {
+        $this->prixCentimes = $prixCentimes;
+
+        return $this;
+    }
+
+    public function estPayant(): bool
+    {
+        return $this->prixCentimes > 0;
     }
 
     public function getPlacesRestantes(): ?int
