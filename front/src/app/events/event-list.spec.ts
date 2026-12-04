@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { EventList } from './event-list';
 
 describe('EventList', () => {
-  let httpTesting: HttpTestingController;
+  let controleurHttp: HttpTestingController;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
@@ -12,16 +12,16 @@ describe('EventList', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
 
-    httpTesting = TestBed.inject(HttpTestingController);
+    controleurHttp = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => httpTesting.verify());
+  afterEach(() => controleurHttp.verify());
 
   it('affiche les places restantes, les badges Inscrit/Complet et les bons boutons', async () => {
-    const fixture = TestBed.createComponent(EventList);
-    fixture.detectChanges();
+    const composant = TestBed.createComponent(EventList);
+    composant.detectChanges();
 
-    httpTesting.expectOne('/api/events').flush({
+    controleurHttp.expectOne('/api/events').flush({
       totalItems: 3,
       member: [
         {
@@ -53,7 +53,7 @@ describe('EventList', () => {
         },
       ],
     });
-    httpTesting.expectOne('/api/inscriptions').flush({
+    controleurHttp.expectOne('/api/inscriptions').flush({
       totalItems: 1,
       member: [
         {
@@ -65,28 +65,28 @@ describe('EventList', () => {
       ],
     });
 
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await composant.whenStable();
+    composant.detectChanges();
 
-    const cards = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li.card'));
-    expect(cards.length).toBe(3);
+    const cartes = Array.from((composant.nativeElement as HTMLElement).querySelectorAll('li.card'));
+    expect(cartes.length).toBe(3);
 
-    expect(cards[0].textContent).toContain('5 places restantes / 10');
-    expect(cards[0].querySelector('button')?.textContent?.trim()).toBe("S'inscrire");
-    expect((cards[0].querySelector('button') as HTMLButtonElement).disabled).toBe(false);
+    expect(cartes[0].textContent).toContain('5 places restantes / 10');
+    expect(cartes[0].querySelector('button')?.textContent?.trim()).toBe("S'inscrire");
+    expect((cartes[0].querySelector('button') as HTMLButtonElement).disabled).toBe(false);
 
-    expect(cards[1].textContent).toContain('Complet');
-    expect((cards[1].querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+    expect(cartes[1].textContent).toContain('Complet');
+    expect((cartes[1].querySelector('button') as HTMLButtonElement).disabled).toBe(true);
 
-    expect(cards[2].textContent).toContain('Inscrit');
-    expect(cards[2].querySelector('button')?.textContent?.trim()).toBe('Annuler');
+    expect(cartes[2].textContent).toContain('Inscrit');
+    expect(cartes[2].querySelector('button')?.textContent?.trim()).toBe('Annuler');
   });
 
-  it("met à jour la liste après inscription puis annulation et affiche les erreurs d'API", async () => {
-    const fixture = TestBed.createComponent(EventList);
-    fixture.detectChanges();
+  it("met à jour la liste après inscription et affiche les erreurs d'API", async () => {
+    const composant = TestBed.createComponent(EventList);
+    composant.detectChanges();
 
-    httpTesting.expectOne('/api/events').flush({
+    controleurHttp.expectOne('/api/events').flush({
       totalItems: 1,
       member: [
         {
@@ -100,26 +100,26 @@ describe('EventList', () => {
         },
       ],
     });
-    httpTesting.expectOne('/api/inscriptions').flush({ totalItems: 0, member: [] });
+    controleurHttp.expectOne('/api/inscriptions').flush({ totalItems: 0, member: [] });
 
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await composant.whenStable();
+    composant.detectChanges();
 
     // Clic sur "S'inscrire" -> erreur 409 simulée
-    const registerBtn = (fixture.nativeElement as HTMLElement).querySelector(
+    const boutonInscription = (composant.nativeElement as HTMLElement).querySelector(
       'li.card button',
     ) as HTMLButtonElement;
-    registerBtn.click();
+    boutonInscription.click();
 
-    const postReq = httpTesting.expectOne('/api/events/1/inscriptions');
-    expect(postReq.request.method).toBe('POST');
-    postReq.flush(
+    const requetePost = controleurHttp.expectOne('/api/events/1/inscriptions');
+    expect(requetePost.request.method).toBe('POST');
+    requetePost.flush(
       { detail: 'Cet événement est complet.' },
       { status: 409, statusText: 'Conflict' },
     );
 
     // Rechargement automatique après l'erreur
-    httpTesting.expectOne('/api/events').flush({
+    controleurHttp.expectOne('/api/events').flush({
       totalItems: 1,
       member: [
         {
@@ -133,13 +133,13 @@ describe('EventList', () => {
         },
       ],
     });
-    httpTesting.expectOne('/api/inscriptions').flush({ totalItems: 0, member: [] });
+    controleurHttp.expectOne('/api/inscriptions').flush({ totalItems: 0, member: [] });
 
-    await fixture.whenStable();
-    fixture.detectChanges();
+    await composant.whenStable();
+    composant.detectChanges();
 
-    const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.error')?.textContent).toContain('Cet événement est complet.');
-    expect(el.textContent).toContain('Complet');
+    const element = composant.nativeElement as HTMLElement;
+    expect(element.querySelector('.error')?.textContent).toContain('Cet événement est complet.');
+    expect(element.textContent).toContain('Complet');
   });
 });

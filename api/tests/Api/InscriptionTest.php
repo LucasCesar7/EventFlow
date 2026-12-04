@@ -6,37 +6,37 @@ use App\Entity\Event;
 
 final class InscriptionTest extends ApiTestCase
 {
-    private function createEvent(string $title, int $capacity, string $when = '+1 week'): Event
+    private function creerEvenement(string $titre, int $jauge, string $date = '+1 week'): Event
     {
-        $event = (new Event())
-            ->setTitle($title)
+        $evenement = (new Event())
+            ->setTitle($titre)
             ->setLocation('Salle 101')
-            ->setCapacity($capacity)
-            ->setStartsAt(new \DateTimeImmutable($when));
+            ->setCapacity($jauge)
+            ->setStartsAt(new \DateTimeImmutable($date));
 
-        $this->em->persist($event);
+        $this->em->persist($evenement);
         $this->em->flush();
 
-        return $event;
+        return $evenement;
     }
 
     public function testUtilisateurPeutSinscrireEtPlacesRestantesDiminuent(): void
     {
         $this->createUser('alice@eventflow.test');
-        $event = $this->createEvent('Atelier vélo', 3);
+        $evenement = $this->creerEvenement('Atelier vélo', 3);
 
         $client = $this->createAuthenticatedClient('alice@eventflow.test');
-        $response = $client->request('POST', '/api/events/'.$event->getId().'/inscriptions', [
+        $reponse = $client->request('POST', '/api/events/'.$evenement->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ]);
 
         $this->assertResponseStatusCodeSame(201);
-        $data = $response->toArray();
-        $this->assertSame('confirmee', $data['statut']);
-        $this->assertSame('/api/events/'.$event->getId(), $data['evenement']);
+        $donnees = $reponse->toArray();
+        $this->assertSame('confirmee', $donnees['statut']);
+        $this->assertSame('/api/events/'.$evenement->getId(), $donnees['evenement']);
 
-        $client->request('GET', '/api/events/'.$event->getId());
+        $client->request('GET', '/api/events/'.$evenement->getId());
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['placesRestantes' => 2]);
 
@@ -44,23 +44,23 @@ final class InscriptionTest extends ApiTestCase
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains([
             'totalItems' => 1,
-            'member' => [['id' => $event->getId(), 'placesRestantes' => 2]],
+            'member' => [['id' => $evenement->getId(), 'placesRestantes' => 2]],
         ]);
     }
 
     public function testInscriptionEnDoublonRefuseeAvecErreurExplicite(): void
     {
         $this->createUser('alice@eventflow.test');
-        $event = $this->createEvent('Soirée jeux', 10);
+        $evenement = $this->creerEvenement('Soirée jeux', 10);
 
         $client = $this->createAuthenticatedClient('alice@eventflow.test');
-        $client->request('POST', '/api/events/'.$event->getId().'/inscriptions', [
+        $client->request('POST', '/api/events/'.$evenement->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ]);
         $this->assertResponseStatusCodeSame(201);
 
-        $client->request('POST', '/api/events/'.$event->getId().'/inscriptions', [
+        $client->request('POST', '/api/events/'.$evenement->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ]);
@@ -73,32 +73,32 @@ final class InscriptionTest extends ApiTestCase
         $this->createUser('alice@eventflow.test');
         $this->createUser('bob@eventflow.test');
         $this->createUser('charlie@eventflow.test');
-        $event = $this->createEvent('Atelier vélo', 2);
+        $evenement = $this->creerEvenement('Atelier vélo', 2);
 
         $this->createAuthenticatedClient('alice@eventflow.test')->request(
             'POST',
-            '/api/events/'.$event->getId().'/inscriptions',
+            '/api/events/'.$evenement->getId().'/inscriptions',
             ['headers' => ['Content-Type' => 'application/ld+json'], 'body' => '{}'],
         );
         $this->assertResponseStatusCodeSame(201);
 
         $this->createAuthenticatedClient('bob@eventflow.test')->request(
             'POST',
-            '/api/events/'.$event->getId().'/inscriptions',
+            '/api/events/'.$evenement->getId().'/inscriptions',
             ['headers' => ['Content-Type' => 'application/ld+json'], 'body' => '{}'],
         );
         $this->assertResponseStatusCodeSame(201);
 
-        $charlieClient = $this->createAuthenticatedClient('charlie@eventflow.test');
-        $charlieClient->request(
+        $clientCharlie = $this->createAuthenticatedClient('charlie@eventflow.test');
+        $clientCharlie->request(
             'POST',
-            '/api/events/'.$event->getId().'/inscriptions',
+            '/api/events/'.$evenement->getId().'/inscriptions',
             ['headers' => ['Content-Type' => 'application/ld+json'], 'body' => '{}'],
         );
         $this->assertResponseStatusCodeSame(409);
         $this->assertJsonContains(['detail' => 'Cet événement est complet.']);
 
-        $charlieClient->request('GET', '/api/events/'.$event->getId());
+        $clientCharlie->request('GET', '/api/events/'.$evenement->getId());
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['placesRestantes' => 0]);
     }
@@ -107,61 +107,61 @@ final class InscriptionTest extends ApiTestCase
     {
         $this->createUser('alice@eventflow.test');
         $this->createUser('bob@eventflow.test');
-        $event1 = $this->createEvent('Concert', 50);
-        $event2 = $this->createEvent('Conférence', 50);
+        $evenement1 = $this->creerEvenement('Concert', 50);
+        $evenement2 = $this->creerEvenement('Conférence', 50);
 
-        $aliceClient = $this->createAuthenticatedClient('alice@eventflow.test');
-        $aliceClient->request('POST', '/api/events/'.$event1->getId().'/inscriptions', [
+        $clientAlice = $this->createAuthenticatedClient('alice@eventflow.test');
+        $clientAlice->request('POST', '/api/events/'.$evenement1->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ]);
         $this->assertResponseStatusCodeSame(201);
 
-        $bobClient = $this->createAuthenticatedClient('bob@eventflow.test');
-        $bobInscription = $bobClient->request('POST', '/api/events/'.$event2->getId().'/inscriptions', [
+        $clientBob = $this->createAuthenticatedClient('bob@eventflow.test');
+        $inscriptionBob = $clientBob->request('POST', '/api/events/'.$evenement2->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ])->toArray();
         $this->assertResponseStatusCodeSame(201);
 
         // Alice ne voit que son inscription dans la collection
-        $aliceResponse = $aliceClient->request('GET', '/api/inscriptions');
-        $this->assertSame(200, $aliceResponse->getStatusCode());
-        $aliceData = $aliceResponse->toArray();
-        $this->assertSame(1, $aliceData['totalItems']);
-        $this->assertCount(1, $aliceData['member']);
-        $this->assertSame('/api/events/'.$event1->getId(), $aliceData['member'][0]['evenement']);
+        $reponseAlice = $clientAlice->request('GET', '/api/inscriptions');
+        $this->assertSame(200, $reponseAlice->getStatusCode());
+        $donneesAlice = $reponseAlice->toArray();
+        $this->assertSame(1, $donneesAlice['totalItems']);
+        $this->assertCount(1, $donneesAlice['member']);
+        $this->assertSame('/api/events/'.$evenement1->getId(), $donneesAlice['member'][0]['evenement']);
 
         // Alice ne peut ni consulter ni supprimer l'inscription de Bob
-        $getBobResponse = $aliceClient->request('GET', '/api/inscriptions/'.$bobInscription['id']);
-        $this->assertSame(403, $getBobResponse->getStatusCode());
+        $reponseConsultationBob = $clientAlice->request('GET', '/api/inscriptions/'.$inscriptionBob['id']);
+        $this->assertSame(403, $reponseConsultationBob->getStatusCode());
 
-        $deleteBobResponse = $aliceClient->request('DELETE', '/api/inscriptions/'.$bobInscription['id']);
-        $this->assertSame(403, $deleteBobResponse->getStatusCode());
+        $reponseSuppressionBob = $clientAlice->request('DELETE', '/api/inscriptions/'.$inscriptionBob['id']);
+        $this->assertSame(403, $reponseSuppressionBob->getStatusCode());
     }
 
     public function testAnnulationInscriptionLibereUnePlace(): void
     {
         $this->createUser('alice@eventflow.test');
         $this->createUser('bob@eventflow.test');
-        $event = $this->createEvent('Atelier individuel', 1);
+        $evenement = $this->creerEvenement('Atelier individuel', 1);
 
-        $aliceClient = $this->createAuthenticatedClient('alice@eventflow.test');
-        $inscription = $aliceClient->request('POST', '/api/events/'.$event->getId().'/inscriptions', [
+        $clientAlice = $this->createAuthenticatedClient('alice@eventflow.test');
+        $inscription = $clientAlice->request('POST', '/api/events/'.$evenement->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ])->toArray();
         $this->assertResponseStatusCodeSame(201);
 
-        $aliceClient->request('DELETE', '/api/inscriptions/'.$inscription['id']);
+        $clientAlice->request('DELETE', '/api/inscriptions/'.$inscription['id']);
         $this->assertResponseStatusCodeSame(204);
 
-        $bobClient = $this->createAuthenticatedClient('bob@eventflow.test');
-        $bobClient->request('GET', '/api/events/'.$event->getId());
+        $clientBob = $this->createAuthenticatedClient('bob@eventflow.test');
+        $clientBob->request('GET', '/api/events/'.$evenement->getId());
         $this->assertResponseIsSuccessful();
         $this->assertJsonContains(['placesRestantes' => 1]);
 
-        $bobClient->request('POST', '/api/events/'.$event->getId().'/inscriptions', [
+        $clientBob->request('POST', '/api/events/'.$evenement->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ]);
@@ -171,10 +171,10 @@ final class InscriptionTest extends ApiTestCase
     public function testInscriptionEvenementPasseRefusee(): void
     {
         $this->createUser('alice@eventflow.test');
-        $event = $this->createEvent('Événement passé', 10, '-1 day');
+        $evenement = $this->creerEvenement('Événement passé', 10, '-1 day');
 
         $client = $this->createAuthenticatedClient('alice@eventflow.test');
-        $client->request('POST', '/api/events/'.$event->getId().'/inscriptions', [
+        $client->request('POST', '/api/events/'.$evenement->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => '{}',
         ]);

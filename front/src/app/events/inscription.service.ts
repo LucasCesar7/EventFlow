@@ -2,43 +2,48 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { map, Observable } from 'rxjs';
 
-export interface InscriptionItem {
+/** Représentation d'une inscription renvoyée par l'API. */
+export interface ElementInscription {
   id: number;
   evenement: string;
   dateInscription: string;
   statut: 'confirmee' | 'en_attente_paiement' | 'annulee';
 }
 
-interface HydraCollection<T> {
+/** Collection au format JSON-LD / Hydra renvoyée par API Platform. */
+interface CollectionHydra<T> {
   member: T[];
   totalItems: number;
 }
 
-/** Extrait l'identifiant numérique d'un événement depuis son IRI (ex: "/api/events/3" -> 3). */
-export function extractEventIdFromIri(iri: string): number | null {
-  const match = /\/(\d+)$/.exec(iri);
-  return match ? Number(match[1]) : null;
+/** Extrait l'identifiant numérique d'un événement depuis son IRI (ex : "/api/events/3" -> 3). */
+export function extraireIdEvenementDepuisIri(iri: string): number | null {
+  const correspondance = /\/(\d+)$/.exec(iri);
+  return correspondance ? Number(correspondance[1]) : null;
 }
 
 @Injectable({ providedIn: 'root' })
 export class InscriptionService {
   private readonly http = inject(HttpClient);
 
-  listMine(): Observable<InscriptionItem[]> {
+  /** Récupère les inscriptions de l'utilisateur connecté. */
+  listerMesInscriptions(): Observable<ElementInscription[]> {
     return this.http
-      .get<HydraCollection<InscriptionItem>>('/api/inscriptions')
+      .get<CollectionHydra<ElementInscription>>('/api/inscriptions')
       .pipe(map((collection) => collection.member));
   }
 
-  register(eventId: number): Observable<InscriptionItem> {
-    return this.http.post<InscriptionItem>(
-      `/api/events/${eventId}/inscriptions`,
+  /** Inscrit l'utilisateur connecté à l'événement indiqué. */
+  inscrire(evenementId: number): Observable<ElementInscription> {
+    return this.http.post<ElementInscription>(
+      `/api/events/${evenementId}/inscriptions`,
       {},
       { headers: new HttpHeaders({ 'Content-Type': 'application/ld+json' }) },
     );
   }
 
-  cancel(inscriptionId: number): Observable<void> {
+  /** Annule une inscription existante de l'utilisateur connecté. */
+  annuler(inscriptionId: number): Observable<void> {
     return this.http.delete<void>(`/api/inscriptions/${inscriptionId}`);
   }
 }

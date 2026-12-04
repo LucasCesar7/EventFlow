@@ -24,163 +24,165 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 final class DemoConcurrenceCommand
 {
     public function __construct(
-        private readonly EntityManagerInterface $em,
-        private readonly UserPasswordHasherInterface $hasher,
-        private readonly InscriptionRepository $inscriptionRepository,
+        private readonly EntityManagerInterface $gestionnaireEntites,
+        private readonly UserPasswordHasherInterface $hacheurMotDePasse,
+        private readonly InscriptionRepository $depotInscription,
     ) {
     }
 
     public function __invoke(
-        OutputInterface $output,
+        OutputInterface $sortie,
         #[Option(description: 'Nombre de requêtes simultanées à envoyer')]
         int $requetes = 10,
         #[Option(description: 'URL de base de l’API')]
         string $url = 'http://localhost:8000',
         #[Option(description: 'Conserver les utilisateurs temporaires après le test')]
-        bool $keep = false,
+        bool $conserver = false,
     ): int {
-        $event = $this->em->getRepository(Event::class)->findOneBy(['title' => 'Atelier réparation vélo']);
-        if (null === $event) {
-            $output->writeln('<error>Événement « Atelier réparation vélo » introuvable. Lancez d’abord php bin/console app:seed.</error>');
+        $evenement = $this->gestionnaireEntites->getRepository(Event::class)->findOneBy(['title' => 'Atelier réparation vélo']);
+        if (null === $evenement) {
+            $sortie->writeln('<error>Événement « Atelier réparation vélo » introuvable. Lancez d’abord php bin/console app:seed.</error>');
 
             return Command::FAILURE;
         }
 
-        $dejaInscrits = $this->inscriptionRepository->compterActivesPourEvenement($event);
-        $placesDisponibles = max(0, $event->getCapacity() - $dejaInscrits);
+        $dejaInscrits = $this->depotInscription->compterActivesPourEvenement($evenement);
+        $placesDisponibles = max(0, $evenement->getCapacity() - $dejaInscrits);
 
-        $output->writeln(sprintf(
+        $sortie->writeln(sprintf(
             'Événement #%d « %s » : jauge %d, déjà inscrits %d, places disponibles %d.',
-            $event->getId(),
-            $event->getTitle(),
-            $event->getCapacity(),
+            $evenement->getId(),
+            $evenement->getTitle(),
+            $evenement->getCapacity(),
             $dejaInscrits,
             $placesDisponibles,
         ));
 
-        // 1. Création de N utilisateurs temporaires + récupération de leurs JWT
-        $runId = bin2hex(random_bytes(4));
-        /** @var list<User> $tempUsers */
-        $tempUsers = [];
+        // 1. Création de N utilisateurs temporaires et récupération de leurs jetons JWT
+        $identifiantExecution = bin2hex(random_bytes(4));
+        /** @var list<User> $utilisateursTemporaires */
+        $utilisateursTemporaires = [];
         for ($i = 1; $i <= $requetes; ++$i) {
-            $email = sprintf('concurrence-%s-%d@eventflow.test', $runId, $i);
-            $user = new User($email);
-            $user->setPassword($this->hasher->hashPassword($user, 'password'));
-            $this->em->persist($user);
-            $tempUsers[] = $user;
+            $email = sprintf('concurrence-%s-%d@eventflow.test', $identifiantExecution, $i);
+            $utilisateur = new User($email);
+            $utilisateur->setPassword($this->hacheurMotDePasse->hashPassword($utilisateur, 'password'));
+            $this->gestionnaireEntites->persist($utilisateur);
+            $utilisateursTemporaires[] = $utilisateur;
         }
-        $this->em->flush();
+        $this->gestionnaireEntites->flush();
 
-        $tokens = [];
-        foreach ($tempUsers as $user) {
-            $ch = curl_init($url.'/api/login');
-            curl_setopt_array($ch, [
+        $jetons = [];
+        foreach ($utilisateursTemporaires as $utilisateur) {
+            $requeteCurl = curl_init($url.'/api/login');
+            curl_setopt_array($requeteCurl, [
                 \CURLOPT_POST => true,
                 \CURLOPT_RETURNTRANSFER => true,
                 \CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
-                \CURLOPT_POSTFIELDS => json_encode(['email' => $user->getEmail(), 'password' => 'password'], \JSON_THROW_ON_ERROR),
+                \CURLOPT_POSTFIELDS => json_encode(['email' => $utilisateur->getEmail(), 'password' => 'password'], \JSON_THROW_ON_ERROR),
             ]);
-            $body = (string) curl_exec($ch);
-            $code = (int) curl_getinfo($ch, \CURLINFO_HTTP_CODE);
-            curl_close($ch);
+            $corps = (string) curl_exec($requeteCurl);
+            $codeHttp = (int) curl_getinfo($requeteCurl, \CURLINFO_HTTP_CODE);
+            curl_close($requeteCurl);
 
-            if (200 !== $code) {
-                $output->writeln(sprintf('<error>Échec login pour %s (HTTP %d)</error>', $user->getEmail(), $code));
-                $this->cleanup($tempUsers, $keep);
+            if (200 !== $codeHttp) {
+                $sortie->writeln(sprintf('<error>Échec de connexion pour %s (HTTP %d)</error>', $utilisateur->getEmail(), $codeHttp));
+                $this->nettoyer($utilisateursTemporaires, $conserver);
 
                 return Command::FAILURE;
             }
-            $data = json_decode($body, true, 512, \JSON_THROW_ON_ERROR);
-            $tokens[] = (string) $data['token'];
+            $donnees = json_decode($corps, true, 512, \JSON_THROW_ON_ERROR);
+            $jetons[] = (string) $donnees['token'];
         }
 
         // 2. Tir simultané de N requêtes POST /api/events/{id}/inscriptions via curl_multi
-        $output->writeln(sprintf('Envoi simultané de %d requêtes POST /api/events/%d/inscriptions…', $requetes, $event->getId()));
+        $sortie->writeln(sprintf('Envoi simultané de %d requêtes POST /api/events/%d/inscriptions…', $requetes, $evenement->getId()));
 
-        $multiHandle = curl_multi_init();
-        $handles = [];
-        $endpoint = sprintf('%s/api/events/%d/inscriptions', rtrim($url, '/'), $event->getId());
+        $gestionnaireMulti = curl_multi_init();
+        $requetesCurl = [];
+        $pointEntree = sprintf('%s/api/events/%d/inscriptions', rtrim($url, '/'), $evenement->getId());
 
-        foreach ($tokens as $token) {
-            $ch = curl_init($endpoint);
-            curl_setopt_array($ch, [
+        foreach ($jetons as $jeton) {
+            $requeteCurl = curl_init($pointEntree);
+            curl_setopt_array($requeteCurl, [
                 \CURLOPT_POST => true,
                 \CURLOPT_RETURNTRANSFER => true,
                 \CURLOPT_HTTPHEADER => [
                     'Content-Type: application/ld+json',
-                    'Authorization: Bearer '.$token,
+                    'Authorization: Bearer '.$jeton,
                 ],
                 \CURLOPT_POSTFIELDS => '{}',
             ]);
-            curl_multi_add_handle($multiHandle, $ch);
-            $handles[] = $ch;
+            curl_multi_add_handle($gestionnaireMulti, $requeteCurl);
+            $requetesCurl[] = $requeteCurl;
         }
 
         do {
-            $status = curl_multi_exec($multiHandle, $active);
-            if ($active > 0) {
-                curl_multi_select($multiHandle);
+            $statutMulti = curl_multi_exec($gestionnaireMulti, $actives);
+            if ($actives > 0) {
+                curl_multi_select($gestionnaireMulti);
             }
-        } while ($active > 0 && \CURLM_OK === $status);
+        } while ($actives > 0 && \CURLM_OK === $statutMulti);
 
-        $codes = [];
-        foreach ($handles as $ch) {
-            $code = (int) curl_getinfo($ch, \CURLINFO_HTTP_CODE);
-            $codes[$code] = ($codes[$code] ?? 0) + 1;
-            curl_multi_remove_handle($multiHandle, $ch);
-            curl_close($ch);
+        $codesHttp = [];
+        foreach ($requetesCurl as $requeteCurl) {
+            $codeHttp = (int) curl_getinfo($requeteCurl, \CURLINFO_HTTP_CODE);
+            $codesHttp[$codeHttp] = ($codesHttp[$codeHttp] ?? 0) + 1;
+            curl_multi_remove_handle($gestionnaireMulti, $requeteCurl);
+            curl_close($requeteCurl);
         }
-        curl_multi_close($multiHandle);
+        curl_multi_close($gestionnaireMulti);
 
-        ksort($codes);
-        foreach ($codes as $httpCode => $count) {
-            $output->writeln(sprintf('  HTTP %d : %d réponse(s)', $httpCode, $count));
+        ksort($codesHttp);
+        foreach ($codesHttp as $codeHttp => $nombre) {
+            $sortie->writeln(sprintf('  HTTP %d : %d réponse(s)', $codeHttp, $nombre));
         }
 
-        // 3. Vérification en base
-        $this->em->clear();
-        $eventReloaded = $this->em->find(Event::class, $event->getId());
-        $totalApres = $this->inscriptionRepository->compterActivesPourEvenement($eventReloaded);
+        // 3. Vérification en base de données
+        $this->gestionnaireEntites->clear();
+        $evenementRecharge = $this->gestionnaireEntites->find(Event::class, $evenement->getId());
+        $totalApres = $this->depotInscription->compterActivesPourEvenement($evenementRecharge);
 
-        $succes = $codes[201] ?? 0;
-        $refus = $codes[409] ?? 0;
+        $succes = $codesHttp[201] ?? 0;
+        $refus = $codesHttp[409] ?? 0;
 
-        $output->writeln(sprintf(
+        $sortie->writeln(sprintf(
             'Total inscrits en base : %d / %d (attendu : %d succès, %d refus 409).',
             $totalApres,
-            $event->getCapacity(),
+            $evenement->getCapacity(),
             $placesDisponibles,
             max(0, $requetes - $placesDisponibles),
         ));
 
-        $this->cleanup($tempUsers, $keep);
+        $this->nettoyer($utilisateursTemporaires, $conserver);
 
-        if ($succes === $placesDisponibles && $totalApres <= $event->getCapacity() && ($succes + $refus) === $requetes) {
-            $output->writeln('<info>OK : aucune surréservation malgré les requêtes simultanées !</info>');
+        if ($succes === $placesDisponibles && $totalApres <= $evenement->getCapacity() && ($succes + $refus) === $requetes) {
+            $sortie->writeln('<info>OK : aucune surréservation malgré les requêtes simultanées !</info>');
 
             return Command::SUCCESS;
         }
 
-        $output->writeln('<error>ÉCHEC : incohérence détectée sous concurrence.</error>');
+        $sortie->writeln('<error>ÉCHEC : incohérence détectée sous concurrence.</error>');
 
         return Command::FAILURE;
     }
 
     /**
-     * @param list<User> $tempUsers
+     * Supprime les utilisateurs temporaires (et leurs inscriptions par cascade).
+     *
+     * @param list<User> $utilisateursTemporaires
      */
-    private function cleanup(array $tempUsers, bool $keep): void
+    private function nettoyer(array $utilisateursTemporaires, bool $conserver): void
     {
-        if ($keep) {
+        if ($conserver) {
             return;
         }
 
-        foreach ($tempUsers as $user) {
-            $managed = $this->em->find(User::class, $user->getId());
-            if (null !== $managed) {
-                $this->em->remove($managed);
+        foreach ($utilisateursTemporaires as $utilisateur) {
+            $utilisateurGere = $this->gestionnaireEntites->find(User::class, $utilisateur->getId());
+            if (null !== $utilisateurGere) {
+                $this->gestionnaireEntites->remove($utilisateurGere);
             }
         }
-        $this->em->flush();
+        $this->gestionnaireEntites->flush();
     }
 }

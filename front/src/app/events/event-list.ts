@@ -3,22 +3,30 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { forkJoin } from 'rxjs';
 import { EventItem, EventService } from './event.service';
-import { extractEventIdFromIri, InscriptionItem, InscriptionService } from './inscription.service';
+import {
+  ElementInscription,
+  extraireIdEvenementDepuisIri,
+  InscriptionService,
+} from './inscription.service';
 
-function extractApiError(err: unknown, fallback: string): string {
-  if (err instanceof HttpErrorResponse && err.error && typeof err.error === 'object') {
-    const body = err.error as Record<string, unknown>;
-    if (typeof body['detail'] === 'string' && body['detail'].trim() !== '') {
-      return body['detail'];
+/** Extrait un message d'erreur lisible depuis une réponse d'erreur API Platform. */
+function extraireErreurApi(erreur: unknown, messageParDefaut: string): string {
+  if (erreur instanceof HttpErrorResponse && erreur.error && typeof erreur.error === 'object') {
+    const corps = erreur.error as Record<string, unknown>;
+    if (typeof corps['detail'] === 'string' && corps['detail'].trim() !== '') {
+      return corps['detail'];
     }
-    if (typeof body['hydra:description'] === 'string' && body['hydra:description'].trim() !== '') {
-      return body['hydra:description'];
+    if (
+      typeof corps['hydra:description'] === 'string' &&
+      corps['hydra:description'].trim() !== ''
+    ) {
+      return corps['hydra:description'];
     }
-    if (typeof body['message'] === 'string' && body['message'].trim() !== '') {
-      return body['message'];
+    if (typeof corps['message'] === 'string' && corps['message'].trim() !== '') {
+      return corps['message'];
     }
   }
-  return fallback;
+  return messageParDefaut;
 }
 
 @Component({
@@ -27,36 +35,38 @@ function extractApiError(err: unknown, fallback: string): string {
   template: `
     <h1>Événements à venir</h1>
 
-    @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
-    } @else if (events() === null) {
+    @if (erreur()) {
+      <p class="error" role="alert">{{ erreur() }}</p>
+    } @else if (evenements() === null) {
       <p>Chargement…</p>
     } @else {
       <ul class="cards">
-        @for (event of events(); track event.id) {
-          @let inscription = getInscription(event.id);
-          @let isFull = event.placesRestantes <= 0;
-          @let isPending = pendingEventIds().has(event.id);
-          @let actionError = actionErrors().get(event.id);
+        @for (evenement of evenements(); track evenement.id) {
+          @let inscription = obtenirInscription(evenement.id);
+          @let estComplet = evenement.placesRestantes <= 0;
+          @let estEnCours = evenementsEnCours().has(evenement.id);
+          @let erreurAction = erreursAction().get(evenement.id);
 
           <li class="card">
             <div class="card-header">
-              <h2>{{ event.title }}</h2>
+              <h2>{{ evenement.title }}</h2>
               <div class="badges">
                 @if (inscription) {
                   <span class="badge badge-inscrit">Inscrit</span>
                 }
-                @if (isFull) {
+                @if (estComplet) {
                   <span class="badge badge-complet">Complet</span>
                 }
               </div>
             </div>
 
-            <p>{{ event.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ event.location }}</p>
+            <p>
+              {{ evenement.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ evenement.location }}
+            </p>
             <p class="muted">
-              {{ event.placesRestantes }}
-              {{ event.placesRestantes > 1 ? 'places restantes' : 'place restante' }}
-              / {{ event.capacity }}
+              {{ evenement.placesRestantes }}
+              {{ evenement.placesRestantes > 1 ? 'places restantes' : 'place restante' }}
+              / {{ evenement.capacity }}
             </p>
 
             <div class="card-actions">
@@ -64,20 +74,24 @@ function extractApiError(err: unknown, fallback: string): string {
                 <button
                   type="button"
                   class="secondary"
-                  [disabled]="isPending"
-                  (click)="cancel(event, inscription)"
+                  [disabled]="estEnCours"
+                  (click)="annuler(evenement, inscription)"
                 >
-                  {{ isPending ? 'Annulation…' : 'Annuler' }}
+                  {{ estEnCours ? 'Annulation…' : 'Annuler' }}
                 </button>
               } @else {
-                <button type="button" [disabled]="isPending || isFull" (click)="register(event)">
-                  {{ isPending ? 'Inscription…' : "S'inscrire" }}
+                <button
+                  type="button"
+                  [disabled]="estEnCours || estComplet"
+                  (click)="inscrire(evenement)"
+                >
+                  {{ estEnCours ? 'Inscription…' : "S'inscrire" }}
                 </button>
               }
             </div>
 
-            @if (actionError) {
-              <p class="error" role="alert">{{ actionError }}</p>
+            @if (erreurAction) {
+              <p class="error" role="alert">{{ erreurAction }}</p>
             }
           </li>
         } @empty {
@@ -88,108 +102,110 @@ function extractApiError(err: unknown, fallback: string): string {
   `,
 })
 export class EventList {
-  private readonly eventService = inject(EventService);
-  private readonly inscriptionService = inject(InscriptionService);
+  private readonly serviceEvenements = inject(EventService);
+  private readonly serviceInscriptions = inject(InscriptionService);
 
-  protected readonly events = signal<EventItem[] | null>(null);
-  protected readonly inscriptionsByEventId = signal<Map<number, InscriptionItem>>(new Map());
-  protected readonly pendingEventIds = signal<Set<number>>(new Set());
-  protected readonly actionErrors = signal<Map<number, string>>(new Map());
-  protected readonly error = signal<string | null>(null);
+  protected readonly evenements = signal<EventItem[] | null>(null);
+  protected readonly inscriptionsParEvenementId = signal<Map<number, ElementInscription>>(
+    new Map(),
+  );
+  protected readonly evenementsEnCours = signal<Set<number>>(new Set());
+  protected readonly erreursAction = signal<Map<number, string>>(new Map());
+  protected readonly erreur = signal<string | null>(null);
 
   constructor() {
-    this.loadData();
+    this.chargerDonnees();
   }
 
-  protected getInscription(eventId: number): InscriptionItem | undefined {
-    return this.inscriptionsByEventId().get(eventId);
+  protected obtenirInscription(evenementId: number): ElementInscription | undefined {
+    return this.inscriptionsParEvenementId().get(evenementId);
   }
 
-  protected register(event: EventItem): void {
-    this.clearActionError(event.id);
-    this.setPending(event.id, true);
+  protected inscrire(evenement: EventItem): void {
+    this.effacerErreurAction(evenement.id);
+    this.definirEnCours(evenement.id, true);
 
-    this.inscriptionService.register(event.id).subscribe({
+    this.serviceInscriptions.inscrire(evenement.id).subscribe({
       next: () => {
-        this.setPending(event.id, false);
-        this.loadData();
+        this.definirEnCours(evenement.id, false);
+        this.chargerDonnees();
       },
       error: (err: unknown) => {
-        this.setPending(event.id, false);
-        this.setActionError(
-          event.id,
-          extractApiError(err, "Impossible de s'inscrire à cet événement."),
+        this.definirEnCours(evenement.id, false);
+        this.definirErreurAction(
+          evenement.id,
+          extraireErreurApi(err, "Impossible de s'inscrire à cet événement."),
         );
-        this.loadData();
+        this.chargerDonnees();
       },
     });
   }
 
-  protected cancel(event: EventItem, inscription: InscriptionItem): void {
-    this.clearActionError(event.id);
-    this.setPending(event.id, true);
+  protected annuler(evenement: EventItem, inscription: ElementInscription): void {
+    this.effacerErreurAction(evenement.id);
+    this.definirEnCours(evenement.id, true);
 
-    this.inscriptionService.cancel(inscription.id).subscribe({
+    this.serviceInscriptions.annuler(inscription.id).subscribe({
       next: () => {
-        this.setPending(event.id, false);
-        this.loadData();
+        this.definirEnCours(evenement.id, false);
+        this.chargerDonnees();
       },
       error: (err: unknown) => {
-        this.setPending(event.id, false);
-        this.setActionError(
-          event.id,
-          extractApiError(err, "Impossible d'annuler cette inscription."),
+        this.definirEnCours(evenement.id, false);
+        this.definirErreurAction(
+          evenement.id,
+          extraireErreurApi(err, "Impossible d'annuler cette inscription."),
         );
       },
     });
   }
 
-  private loadData(): void {
+  private chargerDonnees(): void {
     forkJoin({
-      events: this.eventService.list(),
-      inscriptions: this.inscriptionService.listMine(),
+      evenements: this.serviceEvenements.list(),
+      inscriptions: this.serviceInscriptions.listerMesInscriptions(),
     }).subscribe({
-      next: ({ events, inscriptions }) => {
-        this.events.set(events);
-        const byEvent = new Map<number, InscriptionItem>();
+      next: ({ evenements, inscriptions }) => {
+        this.evenements.set(evenements);
+        const parEvenement = new Map<number, ElementInscription>();
         for (const inscription of inscriptions) {
           if (inscription.statut === 'annulee') {
             continue;
           }
-          const eventId = extractEventIdFromIri(inscription.evenement);
-          if (eventId !== null) {
-            byEvent.set(eventId, inscription);
+          const evenementId = extraireIdEvenementDepuisIri(inscription.evenement);
+          if (evenementId !== null) {
+            parEvenement.set(evenementId, inscription);
           }
         }
-        this.inscriptionsByEventId.set(byEvent);
+        this.inscriptionsParEvenementId.set(parEvenement);
       },
       error: () =>
-        this.error.set("Impossible de charger les événements. L'API est-elle démarrée ?"),
+        this.erreur.set("Impossible de charger les événements. L'API est-elle démarrée ?"),
     });
   }
 
-  private setPending(eventId: number, pending: boolean): void {
-    const next = new Set(this.pendingEventIds());
-    if (pending) {
-      next.add(eventId);
+  private definirEnCours(evenementId: number, enCours: boolean): void {
+    const suivant = new Set(this.evenementsEnCours());
+    if (enCours) {
+      suivant.add(evenementId);
     } else {
-      next.delete(eventId);
+      suivant.delete(evenementId);
     }
-    this.pendingEventIds.set(next);
+    this.evenementsEnCours.set(suivant);
   }
 
-  private setActionError(eventId: number, message: string): void {
-    const next = new Map(this.actionErrors());
-    next.set(eventId, message);
-    this.actionErrors.set(next);
+  private definirErreurAction(evenementId: number, message: string): void {
+    const suivant = new Map(this.erreursAction());
+    suivant.set(evenementId, message);
+    this.erreursAction.set(suivant);
   }
 
-  private clearActionError(eventId: number): void {
-    if (!this.actionErrors().has(eventId)) {
+  private effacerErreurAction(evenementId: number): void {
+    if (!this.erreursAction().has(evenementId)) {
       return;
     }
-    const next = new Map(this.actionErrors());
-    next.delete(eventId);
-    this.actionErrors.set(next);
+    const suivant = new Map(this.erreursAction());
+    suivant.delete(evenementId);
+    this.erreursAction.set(suivant);
   }
 }
