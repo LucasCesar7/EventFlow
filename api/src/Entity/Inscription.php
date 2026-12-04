@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -71,6 +72,15 @@ class Inscription
     #[Groups(['inscription:lecture'])]
     private StatutInscription $statut = StatutInscription::CONFIRMEE;
 
+    /** Identifiant de la session Stripe Checkout associée (cs_test_...). */
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $sessionPaiementId = null;
+
+    /** URL temporaire de redirection vers Stripe Checkout (non stockée en base). */
+    #[ApiProperty(writable: false)]
+    #[Groups(['inscription:lecture'])]
+    private ?string $urlPaiement = null;
+
     public function __construct(
         User $utilisateur,
         Event $evenement,
@@ -110,6 +120,30 @@ class Inscription
     public function setStatut(StatutInscription $statut): static
     {
         $this->statut = $statut;
+
+        return $this;
+    }
+
+    public function getSessionPaiementId(): ?string
+    {
+        return $this->sessionPaiementId;
+    }
+
+    public function setSessionPaiementId(?string $sessionPaiementId): static
+    {
+        $this->sessionPaiementId = $sessionPaiementId;
+
+        return $this;
+    }
+
+    public function getUrlPaiement(): ?string
+    {
+        return $this->urlPaiement;
+    }
+
+    public function setUrlPaiement(?string $urlPaiement)
+    {
+        $this->urlPaiement = $urlPaiement;
 
         return $this;
     }

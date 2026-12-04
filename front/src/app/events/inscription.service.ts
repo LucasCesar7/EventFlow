@@ -7,7 +7,8 @@ export interface ElementInscription {
   id: number;
   evenement: string;
   dateInscription: string;
-  statut: 'confirmee' | 'en_attente_paiement' | 'annulee';
+  statut: 'confirmee' | 'en_attente_paiement' | 'annulee' | 'payee';
+  urlPaiement?: string | null;
 }
 
 /** Collection au format JSON-LD / Hydra renvoyée par API Platform. */
