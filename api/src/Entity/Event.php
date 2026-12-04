@@ -127,7 +127,7 @@ class Event
         return $this;
     }
 
-    public function getPlacesRestantes(): int
+    public function getPlacesRestantes(): ?int
     {
         return $this->placesRestantes;
     }
