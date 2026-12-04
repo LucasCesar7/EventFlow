@@ -11,6 +11,7 @@ export interface EventItem {
   location: string;
   capacity: number;
   placesRestantes: number;
+  prixCentimes: number;
 }
 
 /** Collection au format JSON-LD / Hydra renvoyée par API Platform. */

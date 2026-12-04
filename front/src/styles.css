@@ -135,3 +135,57 @@ button:disabled {
 .error {
   color: #b42318;
 }
+
+.card-meta {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.92rem;
+}
+
+.card-infos {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.prix {
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.badge-attente {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.banniere {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  margin-bottom: 1rem;
+  font-size: 0.95rem;
+}
+
+.banniere-succes {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+}
+
+.banniere-avertissement {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+
+.lien-fermer {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  padding: 0.25rem 0.6rem;
+  font-size: 0.85rem;
+}
