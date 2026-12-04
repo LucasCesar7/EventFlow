@@ -65,4 +65,20 @@ class InscriptionRepository extends ServiceEntityRepository
 
         return $compteurs;
     }
+
+    /**
+     * Supprime les inscriptions en attente de paiement créées avant la date limite
+     * et retourne le nombre de places libérées.
+     */
+    public function supprimerEnAttenteExpirees(\DateTimeImmutable $dateLimite): int
+    {
+        return (int) $this->createQueryBuilder('i')
+            ->delete()
+            ->andWhere('i.statut = :statut')
+            ->andWhere('i.dateInscription < :dateLimite')
+            ->setParameter('statut', StatutInscription::EN_ATTENTE_PAIEMENT)
+            ->setParameter('dateLimite', $dateLimite)
+            ->getQuery()
+            ->execute();
+    }
 }
