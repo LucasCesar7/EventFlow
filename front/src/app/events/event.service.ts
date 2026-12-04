@@ -10,6 +10,7 @@ export interface EventItem {
   startsAt: string;
   location: string;
   capacity: number;
+  placesRestantes: number;
 }
 
 /** Collection au format JSON-LD / Hydra renvoyée par API Platform. */
