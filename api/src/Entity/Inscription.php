@@ -2,20 +2,56 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Link;
+use ApiPlatform\Metadata\Post;
 use App\Enum\StatutInscription;
 use App\Repository\InscriptionRepository;
+use App\State\CreerInscriptionProcessor;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
 
 #[ORM\Entity(repositoryClass: InscriptionRepository::class)]
 #[ORM\UniqueConstraint(
     name: 'uniq_inscription_utilisateur_evenement',
     columns: ['utilisateur_id', 'evenement_id'],
 )]
+#[ApiResource(
+    normalizationContext: ['groups' => ['inscription:lecture']],
+    operations: [
+        new GetCollection(
+            uriTemplate: '/inscriptions',
+            security: "is_granted('ROLE_USER')",
+        ),
+        new Get(
+            uriTemplate: '/inscriptions/{id}',
+            security: "is_granted('ROLE_USER') and object.getUtilisateur() == user",
+        ),
+        new Post(
+            uriTemplate: '/events/{evenementId}/inscriptions',
+            uriVariables: [
+                'evenementId' => new Link(fromClass: Event::class),
+            ],
+            security: "is_granted('ROLE_USER')",
+            read: false,
+            deserialize: false,
+            processor: CreerInscriptionProcessor::class,
+        ),
+        new Delete(
+            uriTemplate: '/inscriptions/{id}',
+            security: "is_granted('ROLE_USER') and object.getUtilisateur() == user",
+        ),
+    ],
+)]
 class Inscription
 {
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['inscription:lecture'])]
     private ?int $id = null;
 
     #[ORM\ManyToOne]
@@ -24,12 +60,15 @@ class Inscription
 
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(name: 'evenement_id', nullable: false, onDelete: 'CASCADE')]
+    #[Groups(['inscription:lecture'])]
     private Event $evenement;
 
     #[ORM\Column]
+    #[Groups(['inscription:lecture'])]
     private \DateTimeImmutable $dateInscription;
 
     #[ORM\Column(enumType: StatutInscription::class)]
+    #[Groups(['inscription:lecture'])]
     private StatutInscription $statut = StatutInscription::CONFIRMEE;
 
     public function __construct(
