@@ -3,7 +3,10 @@
   "version": 1,
   "cli": {
     "packageManager": "npm",
-    "schematicCollections": ["angular-eslint"]
+    "schematicCollections": [
+      "angular-eslint"
+    ],
+    "analytics": "46624c3d-015f-48b4-88c3-3ab3f44df606"
   },
   "newProjectRoot": "projects",
   "projects": {
