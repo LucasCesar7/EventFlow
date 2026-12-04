@@ -41,4 +41,28 @@ class InscriptionRepository extends ServiceEntityRepository
             'evenement' => $evenement,
         ]);
     }
+
+    public function compterActivesParEvenements(array $evenements): array
+    {
+        if ([] === $evenements) {
+            return [];
+        }
+
+        $lignes = $this->createQueryBuilder('i')
+            ->select('IDENTITY(i.evenement) AS evenementId', 'COUNT(i.id) AS total')
+            ->andWhere('i.evenement IN (:evenements)')
+            ->andWhere('i.statut != :annulee')
+            ->setParameter('evenements', $evenements)
+            ->setParameter('annulee', StatutInscription::ANNULEE)
+            ->groupBy('i.evenement')
+            ->getQuery()
+            ->getArrayResult();
+
+        $compteurs = [];
+        foreach ($lignes as $ligne) {
+            $compteurs[(int) $ligne['evenementId']] = (int) $ligne['total'];
+        }
+
+        return $compteurs;
+    }
 }
