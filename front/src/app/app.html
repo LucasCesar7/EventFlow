@@ -1,16 +1,37 @@
 <header class="topbar">
-  <a routerLink="/events" class="brand">EventFlow</a>
-  @if (auth.isAuthenticated()) {
-    <span class="muted"
-      >{{ auth.email() }}
-      @if (auth.isAdmin()) {
-        (admin)
-      }
-    </span>
-    <button type="button" (click)="logout()">Déconnexion</button>
-  }
+  <div class="topbar-interne">
+    <a routerLink="/events" class="brand">EventFlow</a>
+
+    @if (auth.isAuthenticated()) {
+      <nav class="nav-principale" aria-label="Navigation principale">
+        <a
+          routerLink="/events"
+          routerLinkActive="actif"
+          [routerLinkActiveOptions]="{ exact: true }"
+          class="nav-lien"
+        >
+          Événements
+        </a>
+        <a routerLink="/mes-inscriptions" routerLinkActive="actif" class="nav-lien">
+          Mes inscriptions
+        </a>
+      </nav>
+
+      <div class="zone-utilisateur">
+        <span class="email-utilisateur" [title]="auth.email() ?? ''">
+          {{ auth.email() }}
+          @if (auth.isAdmin()) {
+            <span class="role-admin">admin</span>
+          }
+        </span>
+        <button type="button" class="bouton-secondaire bouton-compact" (click)="logout()">
+          Déconnexion
+        </button>
+      </div>
+    }
+  </div>
 </header>
 
-<main>
+<main class="conteneur-principal">
   <router-outlet />
 </main>
