@@ -84,7 +84,10 @@ describe('EventList', () => {
     expect((cartes[1].querySelector('button') as HTMLButtonElement).disabled).toBe(true);
 
     expect(cartes[2].textContent).toContain('Payée');
-    expect(cartes[2].querySelector('button')?.textContent?.trim()).toBe('Annuler');
+    const boutonsPayee = Array.from(cartes[2].querySelectorAll('button')).map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(boutonsPayee).toEqual(['Télécharger mon billet', 'Annuler']);
   });
 
   it("redirige vers l'URL Stripe Checkout pour un événement payant", async () => {
