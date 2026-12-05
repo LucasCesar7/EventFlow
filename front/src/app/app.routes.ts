@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth.guard';
+import { EventDetail } from './events/event-detail';
 import { EventList } from './events/event-list';
 import { Login } from './login/login';
 
@@ -10,6 +11,12 @@ export const routes: Routes = [
     component: EventList,
     canActivate: [authGuard],
     title: 'Événements · EventFlow',
+  },
+  {
+    path: 'events/:id',
+    component: EventDetail,
+    canActivate: [authGuard],
+    title: 'Détail événement · EventFlow',
   },
   { path: '', pathMatch: 'full', redirectTo: 'events' },
   { path: '**', redirectTo: 'events' },
