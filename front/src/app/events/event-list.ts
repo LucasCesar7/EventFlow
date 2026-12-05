@@ -109,6 +109,15 @@ function formaterPrix(prixCentimes: number): string {
 
             <div class="card-actions">
               @if (inscription) {
+                @if (inscription.statut === 'confirmee' || inscription.statut === 'payee') {
+                  <button
+                    type="button"
+                    [disabled]="estEnCours"
+                    (click)="telechargerBillet(evenement, inscription)"
+                  >
+                    {{ estEnCours ? 'Téléchargement…' : 'Télécharger mon billet' }}
+                  </button>
+                }
                 <button
                   type="button"
                   class="secondary"
@@ -276,5 +285,34 @@ export class EventList {
     const suivant = new Map(this.erreursAction());
     suivant.delete(evenementId);
     this.erreursAction.set(suivant);
+  }
+
+  protected telechargerBillet(evenement: EventItem, inscription: ElementInscription): void {
+    this.effacerErreurAction(evenement.id);
+    this.definirEnCours(evenement.id, true);
+
+    this.serviceInscriptions.telechargerBillet(inscription.id).subscribe({
+      next: (fichierPdf) => {
+        this.definirEnCours(evenement.id, false);
+        this.declencherTelechargementPdf(fichierPdf, `billet-${inscription.id}.pdf`);
+      },
+      error: (err: unknown) => {
+        this.definirEnCours(evenement.id, false);
+        this.definirErreurAction(
+          evenement.id,
+          extraireErreurApi(err, 'Impossible de télécharger le billet PDF.'),
+        );
+      },
+    });
+  }
+
+  /** Déclenche le téléchargement navigateur d'un Blob PDF (isolé pour les tests). */
+  protected declencherTelechargementPdf(fichierPdf: Blob, nomFichier: string): void {
+    const urlTemporaire = URL.createObjectURL(fichierPdf);
+    const lien = document.createElement('a');
+    lien.href = urlTemporaire;
+    lien.download = nomFichier;
+    lien.click();
+    URL.revokeObjectURL(urlTemporaire);
   }
 }

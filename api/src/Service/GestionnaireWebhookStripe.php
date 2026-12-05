@@ -5,13 +5,16 @@ namespace App\Service;
 use App\Entity\EvenementStripeTraite;
 use App\Entity\Inscription;
 use App\Enum\StatutInscription;
+use App\Message\GenererBillet;
 use App\Repository\InscriptionRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Stripe\Exception\SignatureVerificationException;
 use Stripe\Webhook;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * Vérifie et traite de façon idempotente les webhooks envoyés par Stripe.
@@ -23,6 +26,8 @@ final readonly class GestionnaireWebhookStripe
         private InscriptionRepository $depotInscription,
         #[Autowire('%env(STRIPE_WEBHOOK_SECRET)%')]
         private string $secretWebhookStripe,
+        private MessageBusInterface $busMessages,
+        private LoggerInterface $journal,
     ) {
     }
 
@@ -45,8 +50,10 @@ final readonly class GestionnaireWebhookStripe
             throw new BadRequestHttpException('Signature webhook Stripe invalide.', $erreur);
         }
 
+        $inscriptionConfirmeeId = null;
+
         try {
-            return $this->gestionnaireEntites->wrapInTransaction(function () use ($evenementStripe): bool {
+            $traite = $this->gestionnaireEntites->wrapInTransaction(function () use ($evenementStripe, &$inscriptionConfirmeeId): bool {
                 // Idempotence : si cet événement Stripe a déjà été traité, on ne refait rien
                 if (null !== $this->gestionnaireEntites->find(EvenementStripeTraite::class, $evenementStripe->id)) {
                     return false;
@@ -57,7 +64,7 @@ final readonly class GestionnaireWebhookStripe
                 );
 
                 if ('checkout.session.completed' === $evenementStripe->type) {
-                    $this->confirmerPaiement($evenementStripe->data->object);
+                    $inscriptionConfirmeeId = $this->confirmerPaiement($evenementStripe->data->object);
                 } elseif ('checkout.session.expired' === $evenementStripe->type) {
                     $this->expirerSession($evenementStripe->data->object);
                 }
@@ -68,18 +75,35 @@ final readonly class GestionnaireWebhookStripe
             // Deux appels exactement simultanés pour le même événement Stripe
             return false;
         }
+
+        if (null !== $inscriptionConfirmeeId) {
+            try {
+                $this->busMessages->dispatch(new GenererBillet($inscriptionConfirmeeId));
+            } catch (\Throwable $erreur) {
+                $this->journal->error('Impossible de déposer le message GenererBillet après webhook Stripe.', [
+                    'inscriptionId' => $inscriptionConfirmeeId,
+                    'erreur' => $erreur->getMessage(),
+                ]);
+            }
+        }
+
+        return $traite;
     }
 
-    private function confirmerPaiement(object $session): void
+    private function confirmerPaiement(object $session): ?int
     {
         $inscription = $this->trouverInscriptionDepuisSession($session);
         if (null === $inscription) {
-            return;
+            return null;
         }
 
         if (StatutInscription::EN_ATTENTE_PAIEMENT === $inscription->getStatut()) {
             $inscription->setStatut(StatutInscription::PAYEE);
+
+            return $inscription->getId();
         }
+
+        return null;
     }
 
     private function expirerSession(object $session): void

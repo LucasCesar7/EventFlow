@@ -6,16 +6,19 @@ use App\Entity\Event;
 use App\Entity\Inscription;
 use App\Entity\User;
 use App\Enum\StatutInscription;
+use App\Message\GenererBillet;
 use App\Repository\InscriptionRepository;
 use App\Service\Paiement\PaiementIndisponibleException;
 use App\Service\Paiement\PasserellePaiement;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 final readonly class GestionnaireInscription
 {
@@ -23,6 +26,8 @@ final readonly class GestionnaireInscription
         private EntityManagerInterface $entityManager,
         private InscriptionRepository $inscriptionRepository,
         private PasserellePaiement $passerellePaiement,
+        private MessageBusInterface $busMessages,
+        private LoggerInterface $journal,
     ) {
     }
 
@@ -67,8 +72,17 @@ final readonly class GestionnaireInscription
             throw new ConflictHttpException('Vous êtes déjà inscrit à cet événement.');
         }
 
-        // Événement gratuit : pas de passage par Stripe
+        // Événement gratuit : pas de passage par Stripe, on demande la génération du billet en asynchrone
         if (!$inscription->getEvenement()->estPayant()) {
+            try {
+                $this->busMessages->dispatch(new GenererBillet((int) $inscription->getId()));
+            } catch (\Throwable $erreur) {
+                $this->journal->error('Impossible de déposer le message GenererBillet dans RabbitMQ.', [
+                    'inscriptionId' => $inscription->getId(),
+                    'erreur' => $erreur->getMessage(),
+                ]);
+            }
+
             return $inscription;
         }
 

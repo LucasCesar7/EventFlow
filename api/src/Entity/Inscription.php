@@ -81,6 +81,9 @@ class Inscription
     #[Groups(['inscription:lecture'])]
     private ?string $urlPaiement = null;
 
+    #[ORM\OneToOne(mappedBy: 'inscription', cascade: ['persist', 'remove'])]
+    private ?Billet $billet = null;
+
     public function __construct(
         User $utilisateur,
         Event $evenement,
@@ -144,6 +147,23 @@ class Inscription
     public function setUrlPaiement(?string $urlPaiement)
     {
         $this->urlPaiement = $urlPaiement;
+
+        return $this;
+    }
+
+    public function getBillet(): ?Billet
+    {
+        return $this->billet;
+    }
+
+    public function setBillet(Billet $billet): static
+    {
+        // set the owning side of the relation if necessary
+        if ($billet->getInscription() !== $this) {
+            $billet->setInscription($this);
+        }
+
+        $this->billet = $billet;
 
         return $this;
     }

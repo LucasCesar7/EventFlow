@@ -47,4 +47,11 @@ export class InscriptionService {
   annuler(inscriptionId: number): Observable<void> {
     return this.http.delete<void>(`/api/inscriptions/${inscriptionId}`);
   }
+
+  /** Télécharge le billet PDF d'une inscription confirmée ou payée (JWT ajouté par l'intercepteur). */
+  telechargerBillet(inscriptionId: number): Observable<Blob> {
+    return this.http.get(`/api/inscriptions/${inscriptionId}/billet`, {
+      responseType: 'blob',
+    });
+  }
 }
