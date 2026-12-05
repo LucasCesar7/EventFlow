@@ -111,7 +111,9 @@ import {
         <aside class="bloc-reservation" aria-label="Réservation">
           <div>
             <span class="info-etiquette">Tarif</span>
-            <p class="bloc-reservation-prix tabulaire">{{ formaterPrixEvenement(ev.prixCentimes) }}</p>
+            <p class="bloc-reservation-prix tabulaire">
+              {{ formaterPrixEvenement(ev.prixCentimes) }}
+            </p>
           </div>
 
           <p
@@ -125,7 +127,9 @@ import {
 
           @if (confirmationAnnulation() && insc) {
             <div class="confirmation-ligne" role="region" aria-label="Confirmation d'annulation">
-              <span>Voulez-vous vraiment annuler votre inscription ? Votre place sera libérée.</span>
+              <span
+                >Voulez-vous vraiment annuler votre inscription ? Votre place sera libérée.</span
+              >
               <div class="confirmation-boutons">
                 <button
                   type="button"
@@ -252,7 +256,7 @@ export class EventDetail {
         this.inscription.set(trouvee);
       },
       error: (err: unknown) => {
-        this.erreur.set(extraireErreurApi(err, "Impossible de charger cet événement."));
+        this.erreur.set(extraireErreurApi(err, 'Impossible de charger cet événement.'));
       },
     });
   }
@@ -274,7 +278,7 @@ export class EventDetail {
       },
       error: (err: unknown) => {
         this.enCours.set(false);
-        this.erreurAction.set(extraireErreurApi(err, "Impossible de réserver cet événement."));
+        this.erreurAction.set(extraireErreurApi(err, 'Impossible de réserver cet événement.'));
         this.chargerDonnees();
       },
     });

@@ -142,7 +142,10 @@ type FiltreTarif = 'tous' | 'gratuit' | 'payant';
 
           <li class="card">
             <div class="carte-haut">
-              <div class="bloc-date tabulaire" [attr.aria-label]="evenement.startsAt | date: 'd MMMM y'">
+              <div
+                class="bloc-date tabulaire"
+                [attr.aria-label]="evenement.startsAt | date: 'd MMMM y'"
+              >
                 <span class="bloc-date-jour">{{ evenement.startsAt | date: 'dd' }}</span>
                 <span class="bloc-date-mois">{{ evenement.startsAt | date: 'MMM' }}</span>
               </div>
@@ -189,7 +192,9 @@ type FiltreTarif = 'tous' | 'gratuit' | 'payant';
 
             <div class="carte-pied">
               <div class="carte-resume">
-                <span class="prix tabulaire">{{ formaterPrixEvenement(evenement.prixCentimes) }}</span>
+                <span class="prix tabulaire">{{
+                  formaterPrixEvenement(evenement.prixCentimes)
+                }}</span>
                 <span
                   class="places-texte tabulaire"
                   [class.complet]="estComplet"
@@ -200,7 +205,11 @@ type FiltreTarif = 'tous' | 'gratuit' | 'payant';
               </div>
 
               @if (enConfirmation && inscription) {
-                <div class="confirmation-ligne" role="region" aria-label="Confirmation d'annulation">
+                <div
+                  class="confirmation-ligne"
+                  role="region"
+                  aria-label="Confirmation d'annulation"
+                >
                   <span>Confirmer l'annulation de votre place ?</span>
                   <div class="confirmation-boutons">
                     <button
@@ -281,7 +290,9 @@ export class EventList {
 
   protected readonly seuilDernieresPlaces = SEUIL_DERNIERES_PLACES;
   protected readonly evenements = signal<EventItem[] | null>(null);
-  protected readonly inscriptionsParEvenementId = signal<Map<number, ElementInscription>>(new Map());
+  protected readonly inscriptionsParEvenementId = signal<Map<number, ElementInscription>>(
+    new Map(),
+  );
   protected readonly evenementsEnCours = signal<Set<number>>(new Set());
   protected readonly erreursAction = signal<Map<number, string>>(new Map());
   protected readonly erreur = signal<string | null>(null);
