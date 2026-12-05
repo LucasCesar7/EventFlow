@@ -32,10 +32,6 @@ final class BilletTest extends ApiTestCase
         $this->createUser('alice@eventflow.test');
         $evenement = $this->creerEvenementGratuit();
 
-        /** @var InMemoryTransport $transportAsync */
-        $transportAsync = self::getContainer()->get('messenger.transport.async');
-        $transportAsync->reset();
-
         $client = $this->createAuthenticatedClient('alice@eventflow.test');
         $reponse = $client->request('POST', '/api/events/'.$evenement->getId().'/inscriptions', [
             'headers' => ['Content-Type' => 'application/ld+json'],
@@ -45,6 +41,8 @@ final class BilletTest extends ApiTestCase
         $this->assertResponseStatusCodeSame(201);
         $inscriptionId = $reponse->toArray()['id'];
 
+        /** @var InMemoryTransport $transportAsync */
+        $transportAsync = self::getContainer()->get('messenger.transport.async');
         $enveloppes = $transportAsync->getSent();
         $this->assertCount(1, $enveloppes);
 
