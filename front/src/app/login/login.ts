@@ -59,6 +59,13 @@ import { AuthService } from '../core/auth.service';
             >
               Remplir Admin
             </button>
+            <button
+              type="button"
+              class="bouton-secondaire bouton-compact"
+              (click)="remplirCompteDemo('scanner@eventflow.test')"
+            >
+              Remplir Scanner
+            </button>
           </div>
         </div>
       </div>

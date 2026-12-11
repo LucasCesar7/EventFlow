@@ -15,6 +15,9 @@
         <a routerLink="/mes-inscriptions" routerLinkActive="actif" class="nav-lien">
           Mes inscriptions
         </a>
+        @if (auth.isScanner()) {
+          <a routerLink="/controle" routerLinkActive="actif" class="nav-lien">Contrôle</a>
+        }
       </nav>
 
       <div class="zone-utilisateur">
