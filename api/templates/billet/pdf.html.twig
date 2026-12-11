@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Billet · {{ evenement.title }}</title>
+    <style>
+        body {
+            font-family: "DejaVu Sans", sans-serif;
+            color: #1f2328;
+            margin: 0;
+            padding: 32px;
+        }
+        .billet {
+            border: 1px solid #d0d7de;
+            border-radius: 8px;
+            padding: 28px;
+        }
+        .entete {
+            border-bottom: 2px solid #4f46e5;
+            padding-bottom: 14px;
+            margin-bottom: 22px;
+        }
+        .marque {
+            font-size: 13px;
+            font-weight: bold;
+            color: #4f46e5;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        h1 {
+            margin: 6px 0 0;
+            font-size: 22px;
+        }
+        .infos {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 24px;
+        }
+        .infos td {
+            padding: 8px 0;
+            vertical-align: top;
+            font-size: 13px;
+        }
+        .libelle {
+            width: 150px;
+            color: #656d76;
+            font-weight: bold;
+        }
+        .zone-qr {
+            text-align: center;
+            border-top: 1px dashed #d0d7de;
+            padding-top: 22px;
+        }
+        .code {
+            margin-top: 10px;
+            font-size: 11px;
+            color: #656d76;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="billet">
+        <div class="entete">
+            <div class="marque">EventFlow · Billet d'entrée</div>
+            <h1>{{ evenement.title }}</h1>
+        </div>
+
+        <table class="infos">
+            <tr>
+                <td class="libelle">Date</td>
+                <td>{{ evenement.startsAt|date('d/m/Y à H:i') }}</td>
+            </tr>
+            <tr>
+                <td class="libelle">Lieu</td>
+                <td>{{ evenement.location }}</td>
+            </tr>
+            <tr>
+                <td class="libelle">Participant</td>
+                <td>{{ utilisateur.email }}</td>
+            </tr>
+            <tr>
+                <td class="libelle">Tarif</td>
+                <td>
+                    {% if evenement.prixCentimes > 0 %}
+                        {{ (evenement.prixCentimes / 100)|number_format(2, ',', ' ') }} €
+                    {% else %}
+                        Gratuit
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
+
+        <div class="zone-qr">
+            <img src="{{ qrCodeDataUri }}" alt="QR code du billet" width="160" height="160">
+            <div class="code">Identifiant du billet : {{ billet.code }}</div>
+        </div>
+    </div>
+</body>
+</html>

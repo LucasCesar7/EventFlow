@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -9,6 +10,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use App\Repository\EventRepository;
+use App\State\EvenementAvecPlacesProvider;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -20,8 +22,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Entity(repositoryClass: EventRepository::class)]
 #[ApiResource(
     operations: [
-        new GetCollection(security: "is_granted('ROLE_USER')"),
-        new Get(security: "is_granted('ROLE_USER')"),
+        new GetCollection(security: "is_granted('ROLE_USER')", provider: EvenementAvecPlacesProvider::class),
+        new Get(security: "is_granted('ROLE_USER')", provider: EvenementAvecPlacesProvider::class),
         new Post(security: "is_granted('ROLE_ADMIN')"),
         new Patch(security: "is_granted('ROLE_ADMIN')"),
         new Delete(security: "is_granted('ROLE_ADMIN')"),
@@ -55,6 +57,15 @@ class Event
     #[ORM\Column]
     #[Assert\Positive]
     private int $capacity = 50;
+
+    /** Prix de l'événement en centimes (0 = gratuit). */
+    #[ORM\Column(options: ['default' => 0])]
+    #[Assert\PositiveOrZero]
+    private int $prixCentimes = 0;
+
+    /** Nombre de place restantes pour un évènement */
+    #[ApiProperty(writable: false)]
+    private ?int $placesRestantes = null;
 
     public function getId(): ?int
     {
@@ -117,6 +128,35 @@ class Event
     public function setCapacity(int $capacity): static
     {
         $this->capacity = $capacity;
+
+        return $this;
+    }
+
+    public function getPrixCentimes(): int
+    {
+        return $this->prixCentimes;
+    }
+
+    public function setPrixCentimes(int $prixCentimes): static
+    {
+        $this->prixCentimes = $prixCentimes;
+
+        return $this;
+    }
+
+    public function estPayant(): bool
+    {
+        return $this->prixCentimes > 0;
+    }
+
+    public function getPlacesRestantes(): ?int
+    {
+        return $this->placesRestantes;
+    }
+
+    public function setPlacesRestantes(int $placesRestantes): static
+    {
+        $this->placesRestantes = $placesRestantes;
 
         return $this;
     }

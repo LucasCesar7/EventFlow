@@ -10,6 +10,8 @@ export interface EventItem {
   startsAt: string;
   location: string;
   capacity: number;
+  prixCentimes: number;
+  placesRestantes: number;
 }
 
 /** Collection au format JSON-LD / Hydra renvoyée par API Platform. */
@@ -26,5 +28,9 @@ export class EventService {
     return this.http
       .get<HydraCollection<EventItem>>('/api/events')
       .pipe(map((collection) => collection.member));
+  }
+
+  getById(id: number): Observable<EventItem> {
+    return this.http.get<EventItem>(`/api/events/${id}`);
   }
 }

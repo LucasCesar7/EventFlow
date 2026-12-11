@@ -11,10 +11,13 @@
          cacheDirectory=".phpunit.cache"
 >
     <php>
+        <env name="STRIPE_SECRET_KEY" value="sk_test_factice" force="true" />
+        <env name="STRIPE_WEBHOOK_SECRET" value="whsec_test_secret_phpunit" force="true" />
         <ini name="display_errors" value="1" />
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+        <env name="DATABASE_URL" value="sqlite:///%kernel.project_dir%/var/test.db" force="true" />
     </php>
 
     <testsuites>
