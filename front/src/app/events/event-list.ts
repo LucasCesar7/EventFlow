@@ -1,8 +1,14 @@
 import { DatePipe } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, signal } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
+import {
+  estEvenementPasse,
+  extraireErreurApi,
+  formaterPlacesRestantes,
+  formaterPrix,
+  SEUIL_DERNIERES_PLACES,
+} from './evenement-format';
 import { EventItem, EventService } from './event.service';
 import {
   ElementInscription,
@@ -10,42 +16,20 @@ import {
   InscriptionService,
 } from './inscription.service';
 
-/** Extrait un message d'erreur lisible depuis une réponse d'erreur API Platform. */
-function extraireErreurApi(erreur: unknown, messageParDefaut: string): string {
-  if (erreur instanceof HttpErrorResponse && erreur.error && typeof erreur.error === 'object') {
-    const corps = erreur.error as Record<string, unknown>;
-    if (typeof corps['detail'] === 'string' && corps['detail'].trim() !== '') {
-      return corps['detail'];
-    }
-    if (
-      typeof corps['hydra:description'] === 'string' &&
-      corps['hydra:description'].trim() !== ''
-    ) {
-      return corps['hydra:description'];
-    }
-    if (typeof corps['message'] === 'string' && corps['message'].trim() !== '') {
-      return corps['message'];
-    }
-  }
-  return messageParDefaut;
-}
-
-/** Formate un prix en centimes vers une chaîne lisible en euros (ex : 1500 -> "15,00 €"). */
-function formaterPrix(prixCentimes: number): string {
-  if (prixCentimes <= 0) {
-    return 'Gratuit';
-  }
-  return new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'EUR',
-  }).format(prixCentimes / 100);
-}
+type FiltreTarif = 'tous' | 'gratuit' | 'payant';
 
 @Component({
   selector: 'app-event-list',
-  imports: [DatePipe],
+  imports: [DatePipe, RouterLink],
   template: `
-    <h1>Événements à venir</h1>
+    <div class="entete-page">
+      <div>
+        <h1>Événements</h1>
+        <p class="sous-titre">
+          Consultez les prochaines dates, les places disponibles et réservez votre accès.
+        </p>
+      </div>
+    </div>
 
     @if (retourPaiement() === 'succes') {
       <div class="banniere banniere-succes" role="status">
@@ -58,97 +42,241 @@ function formaterPrix(prixCentimes: number): string {
     } @else if (retourPaiement() === 'annule') {
       <div class="banniere banniere-avertissement" role="status">
         <span>
-          Paiement annulé. Votre place reste réservée quelques minutes ; vous pouvez annuler votre
+          Paiement annulé. Votre place reste réservée temporairement ; vous pouvez annuler votre
           inscription si vous ne souhaitez plus participer.
         </span>
         <button type="button" class="lien-fermer" (click)="fermerBanniere()">Fermer</button>
       </div>
     }
 
+    @if (messageSucces()) {
+      <div class="banniere banniere-succes" role="status">
+        <span>{{ messageSucces() }}</span>
+        <button type="button" class="lien-fermer" (click)="messageSucces.set(null)">Fermer</button>
+      </div>
+    }
+
+    <section class="barre-filtres" aria-label="Filtrer les événements">
+      <div class="champ-groupe">
+        <label for="filtre-recherche">Rechercher</label>
+        <input
+          id="filtre-recherche"
+          type="search"
+          placeholder="Titre ou lieu…"
+          [value]="recherche()"
+          (input)="recherche.set($any($event.target).value)"
+        />
+      </div>
+
+      <div class="champ-groupe">
+        <label for="filtre-tarif">Tarif</label>
+        <select
+          id="filtre-tarif"
+          [value]="filtreTarif()"
+          (change)="filtreTarif.set($any($event.target).value)"
+        >
+          <option value="tous">Tous les tarifs</option>
+          <option value="gratuit">Gratuit</option>
+          <option value="payant">Payant</option>
+        </select>
+      </div>
+
+      <label class="case-filtre">
+        <input
+          type="checkbox"
+          [checked]="disponiblesUniquement()"
+          (change)="disponiblesUniquement.set($any($event.target).checked)"
+        />
+        <span>Places disponibles uniquement</span>
+      </label>
+    </section>
+
     @if (erreur()) {
-      <p class="error" role="alert">{{ erreur() }}</p>
+      <div class="banniere banniere-erreur" role="alert">
+        <span>{{ erreur() }}</span>
+        <button type="button" class="lien-fermer" (click)="chargerDonnees()">Réessayer</button>
+      </div>
     } @else if (evenements() === null) {
-      <p>Chargement…</p>
+      <ul class="cards" aria-label="Chargement des événements">
+        @for (item of [1, 2, 3]; track item) {
+          <li class="squelette-carte" aria-hidden="true">
+            <div class="squelette-barre courte"></div>
+            <div class="squelette-barre titre"></div>
+            <div class="squelette-barre"></div>
+            <div class="squelette-barre courte"></div>
+          </li>
+        }
+      </ul>
+    } @else if (evenementsFiltres().length === 0) {
+      <div class="etat-vide">
+        <h2>
+          @if (filtresActifs()) {
+            Aucun événement pour ces critères
+          } @else {
+            Aucun événement prévu pour le moment
+          }
+        </h2>
+        <p>
+          @if (filtresActifs()) {
+            Essayez d'élargir votre recherche ou de réinitialiser les filtres actifs.
+          } @else {
+            Les prochains événements apparaîtront ici dès leur publication.
+          }
+        </p>
+        @if (filtresActifs()) {
+          <button type="button" class="bouton-secondaire" (click)="reinitialiserFiltres()">
+            Réinitialiser les filtres
+          </button>
+        }
+      </div>
     } @else {
       <ul class="cards">
-        @for (evenement of evenements(); track evenement.id) {
+        @for (evenement of evenementsFiltres(); track evenement.id) {
           @let inscription = obtenirInscription(evenement.id);
+          @let estPasse = verifierPasse(evenement.startsAt);
           @let estComplet = evenement.placesRestantes <= 0;
+          @let dernieresPlaces = !estComplet && evenement.placesRestantes <= seuilDernieresPlaces;
           @let estEnCours = evenementsEnCours().has(evenement.id);
           @let erreurAction = erreursAction().get(evenement.id);
+          @let enConfirmation = confirmationAnnulationId() === evenement.id;
 
           <li class="card">
-            <div class="card-header">
-              <h2>{{ evenement.title }}</h2>
+            <div class="carte-haut">
+              <div
+                class="bloc-date tabulaire"
+                [attr.aria-label]="evenement.startsAt | date: 'd MMMM y'"
+              >
+                <span class="bloc-date-jour">{{ evenement.startsAt | date: 'dd' }}</span>
+                <span class="bloc-date-mois">{{ evenement.startsAt | date: 'MMM' }}</span>
+              </div>
+
               <div class="badges">
                 @if (inscription?.statut === 'payee') {
-                  <span class="badge badge-inscrit">Payée</span>
+                  <span class="badge badge-ok">Payée</span>
                 } @else if (inscription?.statut === 'confirmee') {
-                  <span class="badge badge-inscrit">Inscrit</span>
+                  <span class="badge badge-ok">Inscrit</span>
                 } @else if (inscription?.statut === 'en_attente_paiement') {
-                  <span class="badge badge-attente">En attente</span>
+                  <span class="badge badge-alerte">En attente</span>
                 }
-                @if (estComplet) {
+
+                @if (estPasse) {
+                  <span class="badge badge-neutre">Passé</span>
+                } @else if (estComplet) {
                   <span class="badge badge-complet">Complet</span>
+                } @else if (!inscription && dernieresPlaces) {
+                  <span class="badge badge-alerte">Dernières places</span>
                 }
               </div>
             </div>
 
-            <p class="card-meta">
-              {{ evenement.startsAt | date: 'EEEE d MMMM y, HH:mm' }} · {{ evenement.location }}
-            </p>
+            <h2 class="carte-titre">
+              <a [routerLink]="['/events', evenement.id]">{{ evenement.title }}</a>
+            </h2>
 
-            <div class="card-infos">
-              <span class="prix">{{ formaterPrixEvenement(evenement.prixCentimes) }}</span>
-              <span class="muted">
-                {{ evenement.placesRestantes }}
-                {{ evenement.placesRestantes > 1 ? 'places restantes' : 'place restante' }}
-                / {{ evenement.capacity }}
-              </span>
+            <div class="carte-metas">
+              <div class="meta-ligne tabulaire">
+                <svg class="icone-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v5l3 2" />
+                </svg>
+                <span>{{ evenement.startsAt | date: 'EEEE d MMMM y, HH:mm' }}</span>
+              </div>
+              <div class="meta-ligne">
+                <svg class="icone-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 21s-6-5.3-6-10a6 6 0 1 1 12 0c0 4.7-6 10-6 10z" />
+                  <circle cx="12" cy="11" r="2.2" />
+                </svg>
+                <span>{{ evenement.location }}</span>
+              </div>
             </div>
 
-            <div class="card-actions">
-              @if (inscription) {
-                @if (inscription.statut === 'confirmee' || inscription.statut === 'payee') {
-                  <button
-                    type="button"
-                    [disabled]="estEnCours"
-                    (click)="telechargerBillet(evenement, inscription)"
-                  >
-                    {{ estEnCours ? 'Téléchargement…' : 'Télécharger mon billet' }}
-                  </button>
-                }
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="estEnCours"
-                  (click)="annuler(evenement, inscription)"
+            <div class="carte-pied">
+              <div class="carte-resume">
+                <span class="prix tabulaire">{{
+                  formaterPrixEvenement(evenement.prixCentimes)
+                }}</span>
+                <span
+                  class="places-texte tabulaire"
+                  [class.complet]="estComplet"
+                  [class.alerte]="dernieresPlaces"
                 >
-                  {{ estEnCours ? 'Annulation…' : 'Annuler' }}
-                </button>
+                  {{ formaterPlaces(evenement.placesRestantes, evenement.capacity) }}
+                </span>
+              </div>
+
+              @if (enConfirmation && inscription) {
+                <div
+                  class="confirmation-ligne"
+                  role="region"
+                  aria-label="Confirmation d'annulation"
+                >
+                  <span>Confirmer l'annulation de votre place ?</span>
+                  <div class="confirmation-boutons">
+                    <button
+                      type="button"
+                      class="bouton-danger bouton-compact"
+                      [disabled]="estEnCours"
+                      (click)="annuler(evenement, inscription)"
+                    >
+                      {{ estEnCours ? 'Annulation…' : 'Oui, annuler' }}
+                    </button>
+                    <button
+                      type="button"
+                      class="bouton-secondaire bouton-compact"
+                      [disabled]="estEnCours"
+                      (click)="confirmationAnnulationId.set(null)"
+                    >
+                      Garder ma place
+                    </button>
+                  </div>
+                </div>
               } @else {
-                <button
-                  type="button"
-                  [disabled]="estEnCours || estComplet"
-                  (click)="inscrire(evenement)"
-                >
-                  @if (estEnCours) {
-                    {{ evenement.prixCentimes > 0 ? 'Redirection…' : 'Inscription…' }}
-                  } @else if (evenement.prixCentimes > 0) {
-                    Payer {{ formaterPrixEvenement(evenement.prixCentimes) }}
+                <div class="carte-actions">
+                  <a class="lien-detail" [routerLink]="['/events', evenement.id]">
+                    @if (inscription?.statut === 'confirmee' || inscription?.statut === 'payee') {
+                      Détails et billet
+                    } @else {
+                      Voir le détail
+                    }
+                  </a>
+
+                  @if (inscription) {
+                    <button
+                      type="button"
+                      class="bouton-secondaire bouton-compact"
+                      [disabled]="estEnCours"
+                      (click)="confirmationAnnulationId.set(evenement.id)"
+                    >
+                      Annuler
+                    </button>
                   } @else {
-                    S'inscrire
+                    <button
+                      type="button"
+                      class="bouton-compact"
+                      [disabled]="estEnCours || estComplet || estPasse"
+                      (click)="inscrire(evenement)"
+                    >
+                      @if (estEnCours) {
+                        {{ evenement.prixCentimes > 0 ? 'Redirection…' : 'Réservation…' }}
+                      } @else if (estPasse) {
+                        Terminé
+                      } @else if (estComplet) {
+                        Complet
+                      } @else if (evenement.prixCentimes > 0) {
+                        Payer {{ formaterPrixEvenement(evenement.prixCentimes) }}
+                      } @else {
+                        S'inscrire
+                      }
+                    </button>
                   }
-                </button>
+                </div>
+              }
+
+              @if (erreurAction) {
+                <p class="error" role="alert">{{ erreurAction }}</p>
               }
             </div>
-
-            @if (erreurAction) {
-              <p class="error" role="alert">{{ erreurAction }}</p>
-            }
           </li>
-        } @empty {
-          <li>Aucun événement pour le moment.</li>
         }
       </ul>
     }
@@ -160,6 +288,7 @@ export class EventList {
   private readonly routeActive = inject(ActivatedRoute);
   private readonly routeur = inject(Router);
 
+  protected readonly seuilDernieresPlaces = SEUIL_DERNIERES_PLACES;
   protected readonly evenements = signal<EventItem[] | null>(null);
   protected readonly inscriptionsParEvenementId = signal<Map<number, ElementInscription>>(
     new Map(),
@@ -167,7 +296,51 @@ export class EventList {
   protected readonly evenementsEnCours = signal<Set<number>>(new Set());
   protected readonly erreursAction = signal<Map<number, string>>(new Map());
   protected readonly erreur = signal<string | null>(null);
+  protected readonly messageSucces = signal<string | null>(null);
   protected readonly retourPaiement = signal<'succes' | 'annule' | null>(null);
+  protected readonly confirmationAnnulationId = signal<number | null>(null);
+
+  protected readonly recherche = signal('');
+  protected readonly filtreTarif = signal<FiltreTarif>('tous');
+  protected readonly disponiblesUniquement = signal(false);
+
+  protected readonly filtresActifs = computed(
+    () =>
+      this.recherche().trim() !== '' ||
+      this.filtreTarif() !== 'tous' ||
+      this.disponiblesUniquement(),
+  );
+
+  protected readonly evenementsFiltres = computed(() => {
+    const liste = this.evenements();
+    if (liste === null) {
+      return [];
+    }
+
+    const terme = this.recherche().trim().toLowerCase();
+    const tarif = this.filtreTarif();
+    const dispoSeulement = this.disponiblesUniquement();
+
+    return liste.filter((evenement) => {
+      if (
+        terme !== '' &&
+        !evenement.title.toLowerCase().includes(terme) &&
+        !evenement.location.toLowerCase().includes(terme)
+      ) {
+        return false;
+      }
+      if (tarif === 'gratuit' && evenement.prixCentimes > 0) {
+        return false;
+      }
+      if (tarif === 'payant' && evenement.prixCentimes <= 0) {
+        return false;
+      }
+      if (dispoSeulement && evenement.placesRestantes <= 0) {
+        return false;
+      }
+      return true;
+    });
+  });
 
   constructor() {
     const paramPaiement = this.routeActive.snapshot.queryParamMap.get('paiement');
@@ -181,6 +354,20 @@ export class EventList {
     return formaterPrix(prixCentimes);
   }
 
+  protected formaterPlaces(placesRestantes: number, capacite: number): string {
+    return formaterPlacesRestantes(placesRestantes, capacite);
+  }
+
+  protected verifierPasse(startsAt: string): boolean {
+    return estEvenementPasse(startsAt);
+  }
+
+  protected reinitialiserFiltres(): void {
+    this.recherche.set('');
+    this.filtreTarif.set('tous');
+    this.disponiblesUniquement.set(false);
+  }
+
   protected fermerBanniere(): void {
     this.retourPaiement.set(null);
     void this.routeur.navigate([], { replaceUrl: true, queryParams: {} });
@@ -192,6 +379,7 @@ export class EventList {
 
   protected inscrire(evenement: EventItem): void {
     this.effacerErreurAction(evenement.id);
+    this.messageSucces.set(null);
     this.definirEnCours(evenement.id, true);
 
     this.serviceInscriptions.inscrire(evenement.id).subscribe({
@@ -201,6 +389,7 @@ export class EventList {
           return;
         }
         this.definirEnCours(evenement.id, false);
+        this.messageSucces.set(`Inscription confirmée pour « ${evenement.title} ».`);
         this.chargerDonnees();
       },
       error: (err: unknown) => {
@@ -216,11 +405,14 @@ export class EventList {
 
   protected annuler(evenement: EventItem, inscription: ElementInscription): void {
     this.effacerErreurAction(evenement.id);
+    this.messageSucces.set(null);
     this.definirEnCours(evenement.id, true);
 
     this.serviceInscriptions.annuler(inscription.id).subscribe({
       next: () => {
         this.definirEnCours(evenement.id, false);
+        this.confirmationAnnulationId.set(null);
+        this.messageSucces.set(`Inscription annulée pour « ${evenement.title} ».`);
         this.chargerDonnees();
       },
       error: (err: unknown) => {
@@ -233,12 +425,13 @@ export class EventList {
     });
   }
 
-  /** Redirige le navigateur vers la page de paiement externe (méthode isolée pour les tests). */
+  /** Redirige le navigateur vers la page de paiement externe (isolée pour les tests). */
   protected redirigerVersPaiement(url: string): void {
     window.location.assign(url);
   }
 
-  private chargerDonnees(): void {
+  protected chargerDonnees(): void {
+    this.erreur.set(null);
     forkJoin({
       evenements: this.serviceEvenements.list(),
       inscriptions: this.serviceInscriptions.listerMesInscriptions(),
@@ -285,34 +478,5 @@ export class EventList {
     const suivant = new Map(this.erreursAction());
     suivant.delete(evenementId);
     this.erreursAction.set(suivant);
-  }
-
-  protected telechargerBillet(evenement: EventItem, inscription: ElementInscription): void {
-    this.effacerErreurAction(evenement.id);
-    this.definirEnCours(evenement.id, true);
-
-    this.serviceInscriptions.telechargerBillet(inscription.id).subscribe({
-      next: (fichierPdf) => {
-        this.definirEnCours(evenement.id, false);
-        this.declencherTelechargementPdf(fichierPdf, `billet-${inscription.id}.pdf`);
-      },
-      error: (err: unknown) => {
-        this.definirEnCours(evenement.id, false);
-        this.definirErreurAction(
-          evenement.id,
-          extraireErreurApi(err, 'Impossible de télécharger le billet PDF.'),
-        );
-      },
-    });
-  }
-
-  /** Déclenche le téléchargement navigateur d'un Blob PDF (isolé pour les tests). */
-  protected declencherTelechargementPdf(fichierPdf: Blob, nomFichier: string): void {
-    const urlTemporaire = URL.createObjectURL(fichierPdf);
-    const lien = document.createElement('a');
-    lien.href = urlTemporaire;
-    lien.download = nomFichier;
-    lien.click();
-    URL.revokeObjectURL(urlTemporaire);
   }
 }

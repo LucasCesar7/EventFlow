@@ -19,7 +19,7 @@ describe('EventList', () => {
 
   afterEach(() => controleurHttp.verify());
 
-  it('affiche les places restantes, les prix, les badges et les bons boutons', async () => {
+  it('affiche les places restantes, les prix, les badges et un seul bouton par carte', async () => {
     const composant = TestBed.createComponent(EventList);
     composant.detectChanges();
 
@@ -84,10 +84,58 @@ describe('EventList', () => {
     expect((cartes[1].querySelector('button') as HTMLButtonElement).disabled).toBe(true);
 
     expect(cartes[2].textContent).toContain('Payée');
-    const boutonsPayee = Array.from(cartes[2].querySelectorAll('button')).map((b) =>
-      b.textContent?.trim(),
+    expect(cartes[2].querySelector('button')?.textContent?.trim()).toBe('Annuler');
+    expect(cartes[2].querySelector('a.lien-detail')?.textContent?.trim()).toBe('Détails et billet');
+  });
+
+  it("filtre les événements par recherche et affiche l'état vide avec réinitialisation", async () => {
+    const composant = TestBed.createComponent(EventList);
+    composant.detectChanges();
+
+    controleurHttp.expectOne('/api/events').flush({
+      totalItems: 2,
+      member: [
+        {
+          id: 1,
+          title: 'Soirée jeux',
+          description: null,
+          startsAt: '2030-01-01T19:00:00+00:00',
+          location: 'Salle A',
+          capacity: 10,
+          prixCentimes: 0,
+          placesRestantes: 5,
+        },
+        {
+          id: 2,
+          title: 'Concert',
+          description: null,
+          startsAt: '2030-01-03T20:00:00+00:00',
+          location: 'Amphi',
+          capacity: 50,
+          prixCentimes: 1500,
+          placesRestantes: 12,
+        },
+      ],
+    });
+    controleurHttp.expectOne('/api/inscriptions').flush({ totalItems: 0, member: [] });
+
+    await composant.whenStable();
+    composant.detectChanges();
+
+    const el = composant.nativeElement as HTMLElement;
+    const champRecherche = el.querySelector('#filtre-recherche') as HTMLInputElement;
+    champRecherche.value = 'introuvable';
+    champRecherche.dispatchEvent(new Event('input'));
+    composant.detectChanges();
+
+    expect(el.querySelectorAll('li.card').length).toBe(0);
+    expect(el.querySelector('.etat-vide')?.textContent).toContain(
+      'Aucun événement pour ces critères',
     );
-    expect(boutonsPayee).toEqual(['Télécharger mon billet', 'Annuler']);
+
+    (el.querySelector('.etat-vide button') as HTMLButtonElement).click();
+    composant.detectChanges();
+    expect(el.querySelectorAll('li.card').length).toBe(2);
   });
 
   it("redirige vers l'URL Stripe Checkout pour un événement payant", async () => {
