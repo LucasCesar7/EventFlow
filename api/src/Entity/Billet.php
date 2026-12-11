@@ -27,6 +27,9 @@ class Billet
     #[ORM\Column(nullable: true)]
     private ?\DateTimeImmutable $mailEnvoyeLe = null;
 
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $utiliseLe = null;
+
     public function __construct(Inscription $inscription)
     {
         $this->inscription = $inscription;
@@ -83,6 +86,18 @@ class Billet
     public function setMailEnvoyeLe(?\DateTimeImmutable $mailEnvoyeLe): static
     {
         $this->mailEnvoyeLe = $mailEnvoyeLe;
+
+        return $this;
+    }
+
+    public function getUtiliseLe(): ?\DateTimeImmutable
+    {
+        return $this->utiliseLe;
+    }
+
+    public function setUtiliseLe(?\DateTimeImmutable $utiliseLe): static
+    {
+        $this->utiliseLe = $utiliseLe;
 
         return $this;
     }
