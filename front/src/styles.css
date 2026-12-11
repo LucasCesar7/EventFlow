@@ -896,6 +896,32 @@ button.bouton-pleine-largeur {
   margin: 0;
 }
 
+/* Zone caméra QR (page Contrôle) */
+.zone-camera {
+  position: relative;
+  border: 1px solid var(--bordure);
+  border-radius: var(--rayon-controle);
+  background: var(--surface-douce);
+  min-height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: hidden;
+  text-align: center;
+}
+
+.video-camera {
+  width: 100%;
+  max-height: 360px;
+  border-radius: var(--rayon-controle);
+  object-fit: cover;
+}
+
+.zone-camera.inactive .video-camera {
+  display: none;
+}
+
 /* Responsive mobile (zéro débordement à 375px) */
 @media (max-width: 820px) {
   .page-connexion {
